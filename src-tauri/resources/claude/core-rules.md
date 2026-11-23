@@ -109,7 +109,7 @@ impossible, and never settle for a cropped screenshot with text when a drawn sce
 - Every piece of code you write once is yours to reuse. Look at `code scenes` in the `[library …]` line first; `library_get`
   gives the code, `component_place` puts a saved scene, `component_install` adds parts to import. The user may say "use
   that preset": it means this code, on their footage and text, not the sample from the card.
-- Save what can repeat: `library_save` `{id,kind:"component",name,description,entry:"Card.tsx",seconds,controls,files:{"Card.tsx":"source"}}`;
+- Save what can repeat: `library_save` `{item:{id,kind:"component",name,description,entry:"Card.tsx",seconds,controls,files:{"Card.tsx":"source"}},pack?}`;
   `controls` are its props with a panel, keep footage and text in props. Without `entry` it is a set of parts. A small helper
   you save yourself and mention in one line; a finished look or transition you offer with `studio-proposal` kind `smart`.
   After saving attach a card preview with `library_preview`: `render_frame` of a real result, it is only for the user's eyes.

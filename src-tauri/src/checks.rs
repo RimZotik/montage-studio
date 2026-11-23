@@ -167,13 +167,13 @@ fn hardware() -> Hardware {
     }
 }
 
-pub fn components_dir(app: &AppHandle) -> AppResult<PathBuf> {
+pub fn components_dir<R: tauri::Runtime>(app: &AppHandle<R>) -> AppResult<PathBuf> {
     let base = app.path().app_local_data_dir().map_err(|e| AppError::new("paths", e.to_string()))?;
     Ok(base.join("components"))
 }
 
 /// Путь к найденной программе (для запуска другими частями).
-pub fn find(app: &AppHandle, id: ToolId) -> Option<PathBuf> {
+pub fn find<R: tauri::Runtime>(app: &AppHandle<R>, id: ToolId) -> Option<PathBuf> {
     let components = components_dir(app).ok()?;
     SPECS.iter().find(|s| s.id == id).and_then(|s| locate(s, &components)).map(|(p, _)| p)
 }

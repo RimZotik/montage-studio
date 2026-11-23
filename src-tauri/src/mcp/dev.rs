@@ -88,10 +88,10 @@ pub fn call(app: &AppHandle, name: &str, args: &Value) -> Result<String, String>
         }
         "dev_import" => {
             let (dir, _) = app.state::<crate::project::ProjectState>().context().ok_or("no project")?;
-            let files: Vec<String> = serde_json::from_value(args["files"].clone()).map_err(|e| e.to_string())?;
+            let files: Vec<String> = serde_json::from_value(args["files"].clone()).map_err(|_| "files required: an array of file paths")?;
             let r = crate::media::import(&dir, &files, crate::checks::find(app, crate::checks::ToolId::Ffprobe).as_deref()).map_err(|e| e.message)?;
             let _ = tauri_specta::Event::emit(&crate::media::MediaChanged, app);
-            Ok(format!("imported {}, skipped {}", r.imported, r.skipped.len()))
+            Ok(super::studio::import_report(&r))
         }
         "dev_eval" => {
             let js = args["js"].as_str().ok_or("js required")?;

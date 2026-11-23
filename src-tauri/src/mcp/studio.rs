@@ -145,11 +145,11 @@ pub fn call(app: &AppHandle, name: &str, args: &Value) -> Option<Result<String, 
                 Ok("saved".into())
             }
             "media_import" => {
-                let files: Vec<String> = serde_json::from_value(args["files"].clone()).map_err(|e| e.to_string())?;
+                let files: Vec<String> = serde_json::from_value(args["files"].clone()).map_err(|_| "files required: an array of file paths")?;
                 let (dir, _) = app.state::<ProjectState>().context().ok_or("no project is open")?;
                 let r = crate::media::import(&dir, &files, find(app, ToolId::Ffprobe).as_deref()).map_err(|e| e.message)?;
                 let _ = tauri_specta::Event::emit(&crate::media::MediaChanged, app);
-                Ok(format!("imported {}, skipped {}", r.imported, r.skipped.len()))
+                Ok(import_report(&r))
             }
             "smart_reload" => {
                 let _ = tauri_specta::Event::emit(&crate::media::MediaChanged, app);
@@ -307,4 +307,14 @@ pub fn call(app: &AppHandle, name: &str, args: &Value) -> Option<Result<String, 
         }
     };
     list().as_array()?.iter().any(|t| t["name"] == name).then(run)
+}
+
+/** Итог импорта для Claude: сколько принято и почему пропущены остальные (папка, неподдерживаемый формат). */
+pub(super) fn import_report(r: &crate::media::ImportResult) -> String {
+    let skipped: Vec<String> = r.skipped.iter().map(|s| format!("{} ({})", s.name, s.reason)).collect();
+    if skipped.is_empty() {
+        format!("imported {}", r.imported)
+    } else {
+        format!("imported {}, skipped: {}", r.imported, skipped.join(", "))
+    }
 }

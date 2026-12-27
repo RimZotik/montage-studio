@@ -39,7 +39,7 @@ pub fn list() -> Value {
         { "name": "audio_analyze", "description": "Loudness (LUFS, peak, range) and pauses of a file in media/ or a finished video in output/.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string" }, "threshold": { "type": "number" }, "min_pause": { "type": "number" } }, "required": ["path"] } },
         { "name": "render_frame", "description": "Render one timeline frame to a JPEG (exactly as export will look) and return its path: read it with Read to see the result. Use sparingly, one frame at a time.", "inputSchema": { "type": "object", "properties": { "frame": { "type": "integer" }, "scale": { "type": "number" } }, "required": ["frame"] } },
         { "name": "export_start", "description": "Render the video to output/ in the background. quality: high (default, for social networks) | max | compact. Only when the user asks for it. Check with export_status.", "inputSchema": { "type": "object", "properties": { "name": { "type": "string" }, "quality": { "type": "string" } } } },
-        { "name": "export_status", "description": "Is the render engine installed, is an export running, finished files with size and bitrate.", "inputSchema": { "type": "object", "properties": {} } },
+        { "name": "export_status", "description": "Engine availability, running export stage and overall percentage, finished files with size and bitrate.", "inputSchema": { "type": "object", "properties": {} } },
         { "name": "audio_peaks", "description": "Beats and hits of a media file, seconds. band: bass|full; sensitivity 0–100; min_gap seconds.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string" }, "band": { "type": "string" }, "sensitivity": { "type": "number" }, "min_gap": { "type": "number" } }, "required": ["path"] } },
     ])
 }
@@ -293,7 +293,8 @@ pub fn call(app: &AppHandle, name: &str, args: &Value) -> Option<Result<String, 
             "export_status" => {
                 let s = crate::export::status(app).map_err(|e| e.message)?;
                 let list: Vec<String> = s.files.iter().take(5).map(|f| format!("{} {:.1} MB {:.1}s {:.1} Mbps", f.name, f.size_mb, f.duration_s.unwrap_or(0.0), f.mbps.unwrap_or(0.0))).collect();
-                Ok(format!("engine {}, {}\n{}", if s.engine_ready { "ready" } else { "not installed" }, if s.running { "export running" } else { "idle" }, list.join("\n")))
+                let progress = app.state::<crate::export::ExportState>().mcp_status();
+                Ok(format!("engine {}, {progress}\n{}", if s.engine_ready { "ready" } else { "not installed" }, list.join("\n")))
             }
             "audio_peaks" => {
                 let path = args["path"].as_str().ok_or("path required")?;

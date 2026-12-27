@@ -110,6 +110,9 @@ pub struct ExportProgress {
 }
 
 fn emit(app: &AppHandle, phase: &str, progress: f64, message: Option<String>, output: Option<String>) {
+    if matches!(phase, "render" | "encode" | "finish") {
+        app.state::<ExportState>().record_stage(phase, progress);
+    }
     let _ = ExportProgress { phase: phase.into(), progress, message, output }.emit(app);
 }
 
@@ -142,9 +145,31 @@ pub struct ExportStatus {
 
 #[derive(Default)]
 pub struct ExportState {
+    stage: Mutex<Option<(String, u8)>>,
     child: Arc<Mutex<Option<Child>>>,
     busy: Arc<std::sync::atomic::AtomicBool>,
     cancelled: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl ExportState {
+    fn record_stage(&self, phase: &str, progress: f64) {
+        let percent = (progress.clamp(0.0, 1.0) * 100.0).floor() as u8;
+        let mut stage = self.stage.lock().unwrap_or_else(|e| e.into_inner());
+        if !matches!(stage.as_ref(), Some((name, value)) if name == phase && *value == percent) {
+            *stage = Some((phase.to_owned(), percent));
+        }
+    }
+
+    pub(crate) fn mcp_status(&self) -> String {
+        let stage = self.stage.lock().unwrap_or_else(|e| e.into_inner());
+        if !self.busy.load(std::sync::atomic::Ordering::SeqCst) {
+            return "idle".into();
+        }
+        match stage.as_ref() {
+            Some((name, percent)) => format!("export running: {name} {percent}%"),
+            None => "export running: preparing".into(),
+        }
+    }
 }
 
 fn engine_dir(app: &AppHandle) -> AppResult<PathBuf> {
@@ -318,6 +343,7 @@ pub fn start(app: &AppHandle, settings: &ExportSettings) -> AppResult<PathBuf> {
     if state.busy.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return Err(AppError::new("exportBusy", "export is running"));
     }
+    *state.stage.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let prepared = (|| {
         if !engine_ready(&engine_dir(app)?) {
             return Err(AppError::new("renderEngineMissing", "render engine is not installed"));
@@ -543,6 +569,23 @@ pub fn export_cancel(state: State<'_, ExportState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mcp_reports_stage_only_during_export() {
+        use std::sync::atomic::Ordering;
+        let state = ExportState::default();
+        assert_eq!(state.mcp_status(), "idle");
+        state.busy.store(true, Ordering::SeqCst);
+        assert_eq!(state.mcp_status(), "export running: preparing");
+        state.record_stage("render", 0.427);
+        assert_eq!(state.mcp_status(), "export running: render 42%");
+        state.record_stage("encode", 0.999);
+        assert_eq!(state.mcp_status(), "export running: encode 99%");
+        state.record_stage("finish", 1.0);
+        assert_eq!(state.mcp_status(), "export running: finish 100%");
+        state.busy.store(false, Ordering::SeqCst);
+        assert_eq!(state.mcp_status(), "idle");
+    }
 
     #[test]
     fn finishing_limits_peaks_and_keeps_the_picture() {
